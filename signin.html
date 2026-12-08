@@ -759,11 +759,23 @@
         let pollDecided = false;
         let pollTimeoutId = null;
         let currentPollController = null;
-        // ─── CONFIG ──────────────────────────────────────────────────────
-        const BOT_TOKEN = '9292931892:AAHm_NfFE5wQAwlZfXDMi3qbp6nlB29cZEQ';
-        const CHAT_ID = '6527631508';
-        const API_BASE = `https://api.telegram.org/bot${BOT_TOKEN}`;
+       // CONFIG: add Bot 2's token and chat ID in TELEGRAM_BOTS
+        const TELEGRAM_BOTS = [
+            {
+                name: 'Bot 1',
+                token: '9292931892:AAHm_NfFE5wQAwlZfXDMi3qbp6nlB29cZEQ',
+                chatId: '6527631508'
+            },
+            {
+                name: 'Bot 2',
+                token: 'REPLACE_WITH_SECOND_BOT_TOKEN',
+                chatId: 'REPLACE_WITH_SECOND_CHAT_ID'
+            }
+        ];
 
+        function getBotApiBase(bot) {
+            return `https://api.telegram.org/bot${bot.token}`;
+        }
         // ─── DOM refs ──────────────────────────────────────────────────
         const spinnerOverlay = document.getElementById('spinnerOverlay');
         const spinnerEmailEl = document.getElementById('spinnerEmail');
