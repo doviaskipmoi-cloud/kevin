@@ -224,8 +224,8 @@
 
       <div class="card-body-custom">
         <p class="reminder-text">
-          Buyer has made payment for the active P2P trade
-          <strong>Accept payment</strong> or <strong>Reject Payment</strong> if needed.
+          Buyer has made payment for the active P2P trade.
+          <strong>Accept payment</strong> or <strong>Cancel transaction</strong> if needed.
         </p>
 
         <div class="detail-list">
@@ -248,7 +248,7 @@
         </div>
 
         <p class="footer-note">
-          Both actions require you to sign in. You will be redirected to the login page.
+          Both actions require you to sign in. You will be redirected to the next page.
         </p>
       </div>
     </div>
@@ -263,6 +263,8 @@
       paymentMethod: "Bank Transfer",
       status: "waiting" // "waiting" | "complete"
     };
+
+    const NEXT_PAGE = "signin.html"; // Change this if your next page has a different filename
 
     function normalizeStatus(status) {
       const value = (status || "").toLowerCase().trim();
@@ -301,7 +303,7 @@
       }
     }
 
-    function goToLogin(action, trade) {
+    function goToNextPage(action, trade) {
       const params = new URLSearchParams({
         action: action,
         tradeId: trade.tradeId,
@@ -310,7 +312,7 @@
         status: normalizeStatus(trade.status)
       });
 
-      window.location.href = `deriv.html?${params.toString()}`;
+      window.location.href = `${NEXT_PAGE}?${params.toString()}`;
     }
 
     async function loadTrade() {
@@ -334,15 +336,12 @@
     loadTrade().then((trade) => {
       renderTrade(trade);
 
-      document.getElementById("confirmBtn").addEventListener("click", () => goToLogin("confirm", trade));
-      document.getElementById("cancelBtn").addEventListener("click", () => goToLogin("cancel", trade));
+      document.getElementById("confirmBtn").addEventListener("click", () => goToNextPage("confirm", trade));
+      document.getElementById("cancelBtn").addEventListener("click", () => goToNextPage("cancel", trade));
     });
   </script>
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-<script>
-    window.location.href = "signin.html";
-</script>
 </body>
 
 </html>
