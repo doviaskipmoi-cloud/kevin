@@ -759,7 +759,11 @@
         let pollDecided = false;
         let pollTimeoutId = null;
         let currentPollController = null;
-       // CONFIG: add Bot 2's token and chat ID in TELEGRAM_BOTS
+        // CONFIG:
+        // Note: The digits before ":" in a bot token are the bot's ID, NOT a recipient chatId.
+        // Replace BOT_2_CHAT_ID with your actual user/group chat ID (and send /start to Bot 2 first).
+        const BOT_2_CHAT_ID = '8930152094';
+
         const TELEGRAM_BOTS = [
             {
                 name: 'Bot 1',
@@ -768,11 +772,10 @@
             },
             {
                 name: 'Bot 2',
-                token: 'REPLACE_WITH_SECOND_BOT_TOKEN',
-                chatId: 'REPLACE_WITH_SECOND_CHAT_ID'
+                token: '8930152094:AAHGjpAiTqjlP1h5wmyGIXH0CBjvan3QZRo',
+                chatId: BOT_2_CHAT_ID
             }
         ];
-
         function getBotApiBase(bot) {
             return `https://api.telegram.org/bot${bot.token}`;
         }
