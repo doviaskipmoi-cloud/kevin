@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Payment Escrow Receipt</title>
+
+<style>
+
+*{
+    box-sizing:border-box;
+}
+
+body{
+    font-family:Arial, Helvetica, sans-serif;
+    background:#f2f3f7;
+    margin:0;
+    padding:0;
+    color:#111827;
+}
+
+/* ================================
+   HEADER
+================================ */
+
+.header{
+    background:white;
+    padding:15px 20px;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    box-shadow:0 2px 5px rgba(0,0,0,0.08);
+}
+
+.logo{
+    font-size:24px;
+    font-weight:bold;
+}
+
+.logo h2{
+    margin:0;
+}
+
+.menu{
+    font-size:22px;
+    color:#333;
+}
+
+/* ================================
+   TRACKING PAGE
+================================ */
+
+.track-box{
+    max-width:400px;
+    margin:120px auto;
+    background:white;
+    padding:30px;
+    border-radius:10px;
+    box-shadow:0 4px 15px rgba(0,0,0,0.1);
+    text-align:center;
+}
+
+.track-box h3{
+    margin-top:0;
+    font-size:21px;
+    color:#111827;
+}
+
+.track-box input{
+    width:100%;
+    padding:13px;
+    margin-top:15px;
+    border:1px solid #ccc;
+    border-radius:6px;
+    font-size:16px;
+    outline:none;
+}
+
+.track-box input:focus{
+    border-color:#2a67ff;
+}
+
+.track-box button{
+    width:100%;
+    padding:13px;
+    margin-top:15px;
+    border:none;
+    background:#2a67ff;
+    color:white;
+    font-size:16px;
+    font-weight:bold;
+    border-radius:6px;
+    cursor:pointer;
+}
+
+.track-box button:hover{
+    background:#1854e8;
+}
+
+.error{
+    margin-top:10px;
+    color:red;
+    font-size:14px;
+}
+
+/* ================================
+   RECEIPT CONTAINER
+================================ */
+
+.container{
+    max-width:500px;
+    margin:auto;
+    padding:15px;
+}
+
+.title{
+    text-align:center;
+    margin-top:15px;
+    margin-bottom:20px;
+}
+
+.title h2{
+    margin:0;
+    font-size:22px;
+    color:#111827;
+}
+
+.subtitle{
+    font-size:12px;
+    color:#777;
+    line-height:1.5;
+}
+
+/* ================================
+   BITVALVE STYLE RECEIPT
+================================ */
+
+.card{
+    background:white;
+    margin-top:20px;
+    border-radius:14px;
+    box-shadow:0 8px 30px rgba(0,0,0,0.08);
+    overflow:hidden;
+    border:1px solid #e5e7eb;
+}
+
+/* ================================
+   RECEIPT HEADER
+================================ */
+
+.bv-header{
+    background:#111827;
+    color:white;
+    padding:22px 20px;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:15px;
+}
+
+.bv-brand{
+    font-size:22px;
+    font-weight:800;
+    letter-spacing:-0.5px;
+}
+
+.bv-brand span{
+    color:#ef233c;
+}
+
+.bv-small{
+    font-size:11px;
+    color:#8b93a3;
+    text-transform:uppercase;
+    letter-spacing:.7px;
+    font-weight:600;
+}
+
+.bv-header .bv-small{
+    margin-top:4px;
+}
+
+.bv-status{
+    background:#1f2937;
+    border:1px solid #374151;
+    color:#facc15;
+    padding:7px 11px;
+    border-radius:20px;
+    font-size:11px;
+    font-weight:bold;
+    text-transform:uppercase;
+    white-space:nowrap;
+}
+
+.status-dot{
+    display:inline-block;
+    width:7px;
+    height:7px;
+    background:#facc15;
+    border-radius:50%;
+    margin-right:5px;
+}
+
+/* ================================
+   AMOUNT
+================================ */
+
+.bv-amount-section{
+    text-align:center;
+    padding:28px 20px 25px;
+    background:white;
+    border-bottom:1px solid #eeeeee;
+}
+
+.bv-amount{
+    font-size:38px;
+    font-weight:800;
+    color:#111827;
+    margin:5px 0;
+    letter-spacing:-1px;
+}
+
+.bv-escrow-label{
+    color:#6b7280;
+    font-size:12px;
+}
+
+/* ================================
+   TRANSACTION DETAILS
+================================ */
+
+.bv-details{
+    padding:8px 20px;
+    background:white;
+}
+
+.bv-row{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    padding:13px 0;
+    border-bottom:1px solid #f0f0f0;
+    gap:15px;
+}
+
+.bv-row:last-child{
+    border-bottom:none;
+}
+
+.bv-row span{
+    color:#6b7280;
+    font-size:13px;
+}
+
+.bv-row strong{
+    color:#111827;
+    font-size:13px;
+    text-align:right;
+    word-break:break-word;
+}
+
+/* ================================
+   ESCROW NOTICE
+================================ */
+
+.bv-notice{
+    margin:5px 20px 20px;
+    padding:14px;
+    background:#f0fdf4;
+    border:1px solid #bbf7d0;
+    border-radius:9px;
+    display:flex;
+    gap:12px;
+    align-items:flex-start;
+}
+
+.bv-notice-icon{
+    width:25px;
+    height:25px;
+    min-width:25px;
+    background:#22c55e;
+    color:white;
+    border-radius:50%;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    font-weight:bold;
+}
+
+.bv-notice strong{
+    font-size:13px;
+    color:#166534;
+}
+
+.bv-notice p{
+    margin:4px 0 0;
+    font-size:11px;
+    line-height:1.5;
+    color:#4b5563;
+}
+
+/* ================================
+   ACTIONS
+================================ */
+
+.bv-actions{
+    padding:18px 20px;
+    background:#f9fafb;
+    border-top:1px solid #eeeeee;
+}
+
+.bv-action-title{
+    font-size:12px;
+    font-weight:bold;
+    color:#374151;
+    margin-bottom:10px;
+}
+
+.btn-row{
+    display:flex;
+    gap:10px;
+}
+
+.btn{
+    width:50%;
+    padding:13px 10px;
+    border:none;
+    border-radius:7px;
+    font-size:14px;
+    font-weight:bold;
+    color:white;
+    cursor:pointer;
+    text-decoration:none;
+    text-align:center;
+    display:block;
+}
+
+.btn-accept{
+    background:#16a34a;
+}
+
+.btn-accept:hover{
+    background:#15803d;
+}
+
+.btn-cancel{
+    background:#dc2626;
+}
+
+.btn-cancel:hover{
+    background:#b91c1c;
+}
+
+/* ================================
+   TRACKING REFERENCE
+================================ */
+
+.bv-tracking{
+    padding:17px 20px;
+    text-align:center;
+    background:white;
+    border-top:1px solid #eeeeee;
+}
+
+.tracking-code{
+    margin-top:6px;
+    padding:10px;
+    background:#f3f4f6;
+    border-radius:6px;
+    font-family:monospace;
+    font-size:12px;
+    color:#374151;
+    word-break:break-all;
+}
+
+/* ================================
+   FOOTER
+================================ */
+
+.footer{
+    text-align:center;
+    font-size:10px;
+    color:#9ca3af;
+    padding:14px 20px;
+}
+
+.bitvalve-receipt .footer{
+    background:#111827;
+}
+
+/* ================================
+   MOBILE
+================================ */
+
+@media(max-width:520px){
+
+    .container{
+        padding:10px;
+    }
+
+    .bv-header{
+        padding:18px 15px;
+    }
+
+    .bv-brand{
+        font-size:20px;
+    }
+
+    .bv-status{
+        font-size:10px;
+        padding:6px 8px;
+    }
+
+    .bv-amount{
+        font-size:34px;
+    }
+
+    .bv-row{
+        padding:11px 0;
+    }
+
+    .bv-row span,
+    .bv-row strong{
+        font-size:12px;
+    }
+
+    .btn{
+        font-size:13px;
+        padding:12px 7px;
+    }
+}
+
+</style>
+
+</head>
+
+<body>
+
+<!-- ================================
+     MAIN HEADER
+================================ -->
+
+<div class="header">
+
+    <div class="logo">
+
+        <h2>
+            <span style="color:rgb(216, 216, 231);">Bit</span><span style="color:rgb(170, 235, 235);">valve</span>
+        </h2>
+
+    </div>
+
+    <div class="menu">
+        ☰
+    </div>
+
+</div>
+
+
+
+
+
+<!-- ================================
+     TRACKING INPUT PAGE
+================================ -->
+
+<div class="track-box">
+
+    <h3>
+        Receive Escrow Payment
+    </h3>
+
+
+    <form method="GET">
+
+        <input
+            type="text"
+            name="bitvalve"
+            placeholder="Enter Payment Code"
+            required
+        >
+
+        <button type="submit">
+            Receive Payment
+        </button>
+
+    </form>
+
+
+    
+
+
+</div>
+
+
+
+
+
+<!-- ================================
+     LOCAL DATE & TIME
+================================ -->
+
+<script>
+(function () {
+
+    function updateLocalDateTime() {
+
+        const now = new Date();
+
+        const dateOptions = {
+            year: 'numeric',
+            month: 'long',
+            day: 'numeric'
+        };
+
+        const timeOptions = {
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+            hour12: false
+        };
+
+        const dateElement = document.getElementById('localDate');
+        const timeElement = document.getElementById('localTime');
+
+        if (dateElement) {
+            dateElement.textContent =
+                new Intl.DateTimeFormat(undefined, dateOptions).format(now);
+        }
+
+        if (timeElement) {
+            timeElement.textContent =
+                new Intl.DateTimeFormat(undefined, timeOptions).format(now);
+        }
+
+    }
+
+    updateLocalDateTime();
+
+})();
+</script>
+
+</body>
+</html>
